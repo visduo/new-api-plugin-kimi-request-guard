@@ -6,7 +6,7 @@ export const meta = {
     en: "Enforces the Kimi series request contract: parameter limits, media formats, tool rules and reasoning effort",
     zh: "按 Kimi 系列模型的请求规范校验参数限制、媒体格式、工具规则与推理强度",
   },
-  version: "1.1.4",
+  version: "1.1.6",
   author: { name: "多栈科技" },
   website: "https://www.echostack.net/",
 };
@@ -17,8 +17,8 @@ const K3_PREFIX = "kimi-k3";
 const K26_PATTERN = /^kimi-k2\.6($|-)/;
 const K27_PATTERN = /^kimi-k2\.7($|-)/;
 
-// Kimi K3 只接受这三个思考强度。
-const EFFORTS = ["low", "high", "max"];
+// Kimi K3 接受的思考强度。
+const EFFORTS = ["none", "low", "high", "max"];
 
 // K3 支持的图片格式（SVG 不在内，官方明确拒绝）。
 const IMAGE_MIMES = [
@@ -90,7 +90,6 @@ const CHAT_UNSUPPORTED = [
 
 // Chat 固定采样参数：只能等于官方值。
 const CHAT_FIXED = [
-  ["temperature", 1],
   ["top_p", 0.95],
   ["n", 1],
   ["presence_penalty", 0],
@@ -479,15 +478,11 @@ function checkSchema(schema, label) {
 }
 // ===================== Chat Completions（openai） =====================
 
-// 校验 Chat 的固定采样参数与输出上限。
-// K2.6 在关闭思考时官方把 temperature 固定为 0.6，其余情况为 1。
+// 校验 Chat 的固定采样参数与输出上限。temperature 不限制取值。
 function checkChatSampling(body, family) {
-  const thinkingOff =
-    family === "k26" && isObject(body.thinking) && body.thinking.type === "disabled";
   for (const pair of CHAT_FIXED) {
     const name = pair[0];
-    let expected = pair[1];
-    if (name === "temperature" && thinkingOff) expected = 0.6;
+    const expected = pair[1];
     if (!present(body[name])) continue;
     if (typeof body[name] !== "number" || body[name] !== expected) {
       return name + " is fixed at " + expected + " and cannot be modified.";
@@ -816,7 +811,7 @@ function planChatReasoning(body, family) {
   if (isObject(thinking) && present(thinking.effort)) effort = thinking.effort;
   if (!present(effort)) effort = "max";
   if (typeof effort !== "string" || EFFORTS.indexOf(effort) < 0) {
-    return { error: 'reasoning_effort must be one of "low", "high", or "max".' };
+    return { error: 'reasoning_effort must be one of "none", "low", "high", or "max".' };
   }
   return { effort: effort, rewrite: hasOwn(body, "thinking") || body.reasoning_effort !== effort };
 }
@@ -1007,12 +1002,12 @@ function checkResponses(body, media, family) {
     const problem = checkResponsesInput(input, media, state);
     if (problem) return { problem: problem };
   }
-  // K3 的 reasoning.effort 只接受 low/high/max；K2 系列没有这个字段。
+  // K3 的 reasoning.effort 只接受 none/low/high/max；K2 系列没有这个字段。
   if (present(body.reasoning)) {
     if (family !== "k3") return { problem: "reasoning is not supported by this model." };
     if (!isObject(body.reasoning)) return { problem: "reasoning must be an object." };
     if (present(body.reasoning.effort) && EFFORTS.indexOf(body.reasoning.effort) < 0) {
-      return { problem: 'reasoning.effort must be one of "low", "high", or "max".' };
+      return { problem: 'reasoning.effort must be one of "none", "low", "high", or "max".' };
     }
   }
   // text.format 只支持 json_schema。
@@ -1054,7 +1049,7 @@ function checkResponses(body, media, family) {
   if (isObject(thinking) && present(thinking.effort)) effort = thinking.effort;
   if (!present(effort)) effort = "max";
   if (EFFORTS.indexOf(effort) < 0) {
-    return { problem: 'reasoning.effort must be one of "low", "high", or "max".' };
+    return { problem: 'reasoning.effort must be one of "none", "low", "high", or "max".' };
   }
   return { effort: effort, hasThinking: hasOwn(body, "thinking") };
 }
@@ -1178,10 +1173,6 @@ function checkClaude(body, media, family) {
   if (body.max_tokens > maxOutputTokens(family)) {
     return { problem: "max_tokens must not exceed " + maxOutputTokens(family) + "." };
   }
-  // Kimi 的 Messages 接口没有 temperature/top_p，K3 也只接受固定值。
-  if (present(body.temperature) && body.temperature !== 1) {
-    return { problem: "temperature is fixed at 1 and cannot be modified." };
-  }
   if (present(body.top_p) && body.top_p !== 0.95) {
     return { problem: "top_p is fixed at 0.95 and cannot be modified." };
   }
@@ -1231,8 +1222,19 @@ function checkClaude(body, media, family) {
   }
   if (present(body.tool_choice)) {
     const choice = body.tool_choice;
-    if (!isObject(choice) || ["auto", "any", "none"].indexOf(choice.type) < 0) {
-      return { problem: 'tool_choice.type must be "auto", "any", or "none".' };
+    if (!isObject(choice) || ["auto", "any", "none", "tool"].indexOf(choice.type) < 0) {
+      return { problem: 'tool_choice.type must be "auto", "any", "none", or "tool".' };
+    }
+    if (choice.type === "tool") {
+      if (typeof choice.name !== "string" || choice.name === "") {
+        return { problem: 'tool_choice needs a name when type is "tool".' };
+      }
+      if (!TOOL_NAME.test(choice.name)) {
+        return { problem: "tool_choice name must match ^[a-zA-Z_][a-zA-Z0-9_-]{0,127}$." };
+      }
+      if (!state.names.has(choice.name)) {
+        return { problem: "tool_choice references an undeclared tool " + choice.name + "." };
+      }
     }
   }
   if (!Array.isArray(body.messages)) return { problem: "messages must be an array." };
@@ -1255,7 +1257,7 @@ function checkClaude(body, media, family) {
   if (isObject(thinking) && present(thinking.effort)) effort = thinking.effort;
   if (!present(effort)) effort = "max";
   if (EFFORTS.indexOf(effort) < 0) {
-    return { problem: 'output_config.effort must be one of "low", "high", or "max".' };
+    return { problem: 'output_config.effort must be one of "none", "low", "high", or "max".' };
   }
   return { effort: effort, hasThinking: hasOwn(body, "thinking") };
 }
@@ -1327,9 +1329,6 @@ function checkGemini(body, media, family) {
   const config = body.generationConfig;
   if (present(config)) {
     if (!isObject(config)) return { problem: "generationConfig must be an object." };
-    if (present(config.temperature) && config.temperature !== 1) {
-      return { problem: "temperature is fixed at 1 and cannot be modified." };
-    }
     if (present(config.topP) && config.topP !== 0.95) {
       return { problem: "topP is fixed at 0.95 and cannot be modified." };
     }

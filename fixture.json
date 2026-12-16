@@ -49,16 +49,17 @@
       }
     },
     {
-      "name": "K3 rejects a modified temperature",
+      "name": "K3 accepts any temperature",
       "hook": "ingress",
       "args": [
         {"format": "openai", "model": "kimi-k3", "stage": "ingress"},
-        {"body": {"messages": [{"role": "user", "content": "hi"}], "temperature": 0.7}}
+        {"body": {"messages": [{"role": "user", "content": "hi"}], "temperature": 0}}
       ],
       "expected": {
-        "action": "reject",
-        "code": "kimi.invalid_request",
-        "message": "temperature is fixed at 1 and cannot be modified."
+        "action": "continue",
+        "effects": [
+          {"type": "json.patch", "ops": [{"op": "add", "path": "/reasoning_effort", "value": "max"}]}
+        ]
       }
     },
     {
@@ -89,8 +90,22 @@
       "expected": {
         "action": "reject",
         "code": "kimi.invalid_request",
-        "message": "reasoning_effort must be one of \"low\", \"high\", or \"max\"."
+        "message": "reasoning_effort must be one of \"none\", \"low\", \"high\", or \"max\"."
       }
+    },
+    {
+      "name": "K3 accepts reasoning_effort none",
+      "hook": "ingress",
+      "args": [
+        {"format": "openai", "model": "kimi-k3.1-pro", "stage": "ingress"},
+        {
+          "body": {
+            "messages": [{"role": "user", "content": "hi"}],
+            "reasoning_effort": "none"
+          }
+        }
+      ],
+      "expected": {"action": "continue"}
     },
     {
       "name": "K3 rejects a forced tool choice",
@@ -264,7 +279,7 @@
       "expected": {
         "action": "reject",
         "code": "kimi.invalid_request",
-        "message": "reasoning.effort must be one of \"low\", \"high\", or \"max\"."
+        "message": "reasoning.effort must be one of \"none\", \"low\", \"high\", or \"max\"."
       }
     },
     {
@@ -285,6 +300,25 @@
           {"type": "json.patch", "ops": [{"op": "add", "path": "/output_config", "value": {"effort": "max"}}]}
         ]
       }
+    },
+    {
+      "name": "K3 Messages accepts a named tool choice",
+      "hook": "ingress",
+      "args": [
+        {"format": "claude", "model": "kimi-k3.1-pro", "stage": "ingress"},
+        {
+          "body": {
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [
+              {"name": "get_weather", "input_schema": {"type": "object"}}
+            ],
+            "tool_choice": {"type": "tool", "name": "get_weather"},
+            "output_config": {"effort": "max"}
+          }
+        }
+      ],
+      "expected": {"action": "continue"}
     },
     {
       "name": "K3 Messages rejects output over its limit",

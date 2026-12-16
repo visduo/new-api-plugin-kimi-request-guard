@@ -46,11 +46,11 @@ Other endpoints, such as embeddings or image generation, pass through unchanged.
 
 ### Sampling
 
-For every Kimi family, `temperature`, `top_p`, `n`, `presence_penalty`, and `frequency_penalty` may only be omitted or set to the value the model accepts. `temperature` is fixed at `1`; `top_p` at `0.95`; `n` at `1`; both penalties at `0`. `kimi-k2.6` with `thinking.type` set to `disabled` accepts `temperature` `0.6` instead of `1`.
+For every Kimi family, `top_p`, `n`, `presence_penalty`, and `frequency_penalty` may only be omitted or set to the value the model accepts: `top_p` at `0.95`; `n` at `1`; both penalties at `0`. The plugin does not restrict `temperature`; any value the client sets passes through.
 
 ### Reasoning
 
-K3 always thinks and uses the top-level reasoning effort. The plugin accepts `low`, `high`, and `max` and adds `max` when the client sets nothing.
+K3 always thinks and uses the top-level reasoning effort. The plugin accepts `none`, `low`, `high`, and `max` and adds `max` when the client sets nothing.
 
 - Chat Completions: `thinking.effort` is converted to `reasoning_effort`, and `thinking` is removed. A bare `reasoning_effort` is validated.
 - Responses: `reasoning.effort` is validated and defaulted.
@@ -71,14 +71,15 @@ K3 always thinks and uses the top-level reasoning effort. The plugin accepts `lo
 - Tool and output JSON Schemas must not contain infinite recursion without a termination condition.
 - `type` in a JSON Schema must be one of `null`, `boolean`, `object`, `array`, `number`, `integer`, `string`, or an array of those. Other spellings such as `int`, `bool`, `float`, or `String` are rejected with the path, because Kimi answers them with `response_format.json_schema is not a valid moonshot flavored json schema`.
 - Images and videos must be base64 data URLs, uploaded file references (`ms://...`), or the media the gateway has already inlined. URL-formatted media and SVG images are rejected.
-- `tool_choice` may be `auto`, `none`, or `required`. A function object is rejected because it conflicts with thinking. The K2 families reject `required`.
+- Chat Completions `tool_choice` may be `auto`, `none`, or `required`. A function object is rejected because it conflicts with thinking. The K2 families reject `required`.
+- Messages `tool_choice.type` may be `auto`, `any`, `none`, or `tool`. A `tool` choice needs a declared tool name.
 - Dynamic tools, declared as `tools` on a `system` message, are accepted on K3 only.
 
 ### Protocol specifics
 
 - Chat Completions rejects parameters the models do not accept, such as `seed`, `logit_bias`, `parallel_tool_calls`, and `top_k`.
 - Responses only supports `tool_choice` `auto`, accepts `function`, `namespace`, `custom` (`apply_patch` only), and `web_search` tools, and only supports `json_schema` output.
-- Messages requires `max_tokens` and only supports the `custom` tool type with an object `input_schema`.
+- Messages requires `max_tokens`, only supports the `custom` tool type with an object `input_schema`, and accepts a named `tool` choice.
 - Gemini validates `generationConfig`, function declarations, and `functionCall` / `functionResponse` pairing.
 
 ## Example
@@ -92,11 +93,11 @@ K3 always thinks and uses the top-level reasoning effort. The plugin accepts `lo
         "reasoning_effort": "high"
       }'
 
-A request with `"temperature": 0.7` is rejected before it reaches the channel:
+A request with an unsupported reasoning effort is rejected before it reaches the channel:
 
     HTTP/1.1 400 Bad Request
 
-    {"error":{"message":"temperature is fixed at 1 and cannot be modified. (code: kimi.invalid_request)","type":"request_rejected"}}
+    {"error":{"message":"reasoning_effort must be one of \"none\", \"low\", \"high\", or \"max\". (code: kimi.invalid_request)","type":"request_rejected"}}
 
 ## Limits
 

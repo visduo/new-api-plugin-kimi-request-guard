@@ -45,11 +45,11 @@ locale: zh-CN
 
 ### 采样参数
 
-所有 Kimi 系列都只能省略 `temperature`、`top_p`、`n`、`presence_penalty`、`frequency_penalty`，或把它们设为模型接受的固定值：`temperature` 为 `1`，`top_p` 为 `0.95`，`n` 为 `1`，两个惩罚项为 `0`。`kimi-k2.6` 在 `thinking.type` 为 `disabled` 时，`temperature` 接受 `0.6` 而不是 `1`。
+所有 Kimi 系列的 `top_p`、`n`、`presence_penalty`、`frequency_penalty` 都只能省略或设为模型接受的固定值：`top_p` 为 `0.95`，`n` 为 `1`，两个惩罚项为 `0`。插件不限制 `temperature` 的取值，客户端传什么就透传什么。
 
 ### 思考设置
 
-K3 始终思考，使用顶层的推理强度。插件接受 `low`、`high`、`max`，客户端不传时补 `max`。
+K3 始终思考，使用顶层的推理强度。插件接受 `none`、`low`、`high`、`max`，客户端不传时补 `max`。
 
 - Chat Completions：把 `thinking.effort` 转换成 `reasoning_effort`，并删除 `thinking`；直接传入的 `reasoning_effort` 也会校验。
 - Responses：校验并补齐 `reasoning.effort`。
@@ -70,14 +70,15 @@ K3 始终思考，使用顶层的推理强度。插件接受 `low`、`high`、`m
 - 工具和输出的 JSON Schema 不能包含没有终止条件的无限递归。
 - JSON Schema 的 `type` 只能是 `null`、`boolean`、`object`、`array`、`number`、`integer`、`string` 之一，或这些值的数组。`int`、`bool`、`float`、`String` 等写法会被拒绝并给出路径，因为 Kimi 会返回 `response_format.json_schema is not a valid moonshot flavored json schema`。
 - 图片和视频必须是 base64 data URL、已上传的文件引用（`ms://...`），或网关已经内联的媒体。URL 形式的媒体和 SVG 图片会被拒绝。
-- `tool_choice` 可以是 `auto`、`none` 或 `required`。指定具体函数的对象会与思考冲突，因此被拒绝；K2 系列不接受 `required`。
+- Chat Completions 的 `tool_choice` 可以是 `auto`、`none` 或 `required`。指定具体函数的对象会与思考冲突，因此被拒绝；K2 系列不接受 `required`。
+- Messages 的 `tool_choice.type` 可以是 `auto`、`any`、`none` 或 `tool`。`tool` 需要指定已声明的工具名。
 - 在 `system` 消息里声明 `tools` 的动态工具只有 K3 支持。
 
 ### 各协议细节
 
 - Chat Completions 拒绝模型不接受的参数，例如 `seed`、`logit_bias`、`parallel_tool_calls`、`top_k`。
 - Responses 只支持 `tool_choice` 为 `auto`，接受 `function`、`namespace`、`custom`（仅 `apply_patch`）和 `web_search` 工具，输出格式只支持 `json_schema`。
-- Messages 必须提供 `max_tokens`，工具类型只支持 `custom`，且 `input_schema` 必须是对象。
+- Messages 必须提供 `max_tokens`，工具类型只支持 `custom`，且 `input_schema` 必须是对象；支持指定工具名的 `tool` 选择。
 - Gemini 校验 `generationConfig`、函数声明以及 `functionCall` / `functionResponse` 的配对。
 
 ## 示例
@@ -91,11 +92,11 @@ K3 始终思考，使用顶层的推理强度。插件接受 `low`、`high`、`m
         "reasoning_effort": "high"
       }'
 
-带 `"temperature": 0.7` 的请求会在进入渠道前被拒绝：
+推理强度不在支持范围内时，请求会在进入渠道前被拒绝：
 
     HTTP/1.1 400 Bad Request
 
-    {"error":{"message":"temperature is fixed at 1 and cannot be modified. (code: kimi.invalid_request)","type":"request_rejected"}}
+    {"error":{"message":"reasoning_effort must be one of \"none\", \"low\", \"high\", or \"max\". (code: kimi.invalid_request)","type":"request_rejected"}}
 
 ## 限制
 

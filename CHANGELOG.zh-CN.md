@@ -1,10 +1,23 @@
 ---
 changelogVersion: 1
 plugin: "visduo_kimi-request-guard"
-version: "1.1.4"
+version: "1.1.6"
 locale: "zh-CN"
 ---
 # Changelog
+
+## [1.1.6]
+
+### Added
+
+- Messages 支持 `tool_choice.type` 为 `tool` 并指定已声明的工具名。
+
+## [1.1.5]
+
+### Changed
+
+- 所有 Kimi 系列不再校验 `temperature` 的取值，客户端传什么就透传什么。
+- K3 的 Chat Completions、Responses 和 Messages 支持 `none` 推理强度，客户端不传时仍默认补 `max`。
 
 ## [1.1.4]
 

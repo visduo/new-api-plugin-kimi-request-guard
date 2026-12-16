@@ -1,12 +1,25 @@
 ---
 changelogVersion: 1
 plugin: "visduo_kimi-request-guard"
-version: "1.1.4"
+version: "1.1.6"
 locale: "en"
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
+
+## [1.1.6]
+
+### Added
+
+- Accept `tool_choice` with `type` `tool` and a declared tool name on Messages.
+
+## [1.1.5]
+
+### Changed
+
+- Pass through any `temperature` value on every Kimi family instead of requiring the fixed value.
+- Accept `none` as a K3 reasoning effort in Chat Completions, Responses, and Messages, while still defaulting to `max` when the client sets nothing.
 
 ## [1.1.4]
 
